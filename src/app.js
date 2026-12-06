@@ -65,7 +65,7 @@ export async function handle(req, env, store) {
   }
 
   try {
-    if (method === 'GET' && path === '/api/health') return j({ ok: true, model: ai.models(env).main, gemini: !!env.GEMINI_API_KEY });
+    if (method === 'GET' && path === '/api/health') return j({ ok: true, model: ai.models(env).main, gemini: !!(env.VERTEX_PROJECT || env.GEMINI_API_KEY) });
     if (method === 'GET' && path === '/api/catalog') return j({ catalog: CATALOG, branches: BRANCHES, languages: LANGUAGES });
 
     const state = await store.load();

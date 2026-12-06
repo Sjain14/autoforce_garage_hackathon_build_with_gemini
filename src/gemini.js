@@ -3,6 +3,8 @@ import { CATALOG, LANGUAGES } from './catalog.js';
 import { rupees } from './core.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
+let cachedToken = null;
+let cachedTokenExp = 0;
 
 export function models(env) {
   return {
@@ -11,11 +13,35 @@ export function models(env) {
   };
 }
 
+async function vertexToken(env) {
+  if (env.VERTEX_TOKEN) return env.VERTEX_TOKEN;
+  if (cachedToken && Date.now() < cachedTokenExp) return cachedToken;
+  const r = await fetch('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token', {
+    headers: { 'Metadata-Flavor': 'Google' },
+  });
+  if (!r.ok) throw new Error('Failed to fetch GCP metadata token: ' + r.status);
+  const d = await r.json();
+  cachedToken = d.access_token;
+  cachedTokenExp = Date.now() + Math.max(60, (d.expires_in || 300) - 60) * 1000;
+  return cachedToken;
+}
+
 async function call(env, model, body) {
-  if (!env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not set on the server');
-  const res = await fetch(API + model + ':generateContent', {
+  let url;
+  const headers = { 'content-type': 'application/json' };
+  if (env.VERTEX_PROJECT) {
+    const loc = env.VERTEX_LOCATION || 'global';
+    const host = loc === 'global' ? 'aiplatform.googleapis.com' : `${loc}-aiplatform.googleapis.com`;
+    url = `https://${host}/v1/projects/${env.VERTEX_PROJECT}/locations/${loc}/publishers/google/models/${model}:generateContent`;
+    headers.authorization = 'Bearer ' + (await vertexToken(env));
+  } else {
+    if (!env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not set on the server');
+    url = API + model + ':generateContent';
+    headers['x-goog-api-key'] = env.GEMINI_API_KEY;
+  }
+  const res = await fetch(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+    headers,
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
