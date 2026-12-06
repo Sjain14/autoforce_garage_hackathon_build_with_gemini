@@ -4,7 +4,7 @@
 
 AutoForce Garage is a hands-free voice agent for Indian vehicle service workshops, built on Google Gemini. A mechanic under a vehicle, hands in grease, next to a running compressor, just talks in Hinglish. Gemini turns his speech into a structured job card; plain code checks stock across branches, prices every line and decides who must approve. If the estimate goes above what the customer pre-approved, she gets a voice note in her own language (Marathi, Hindi, Tamil and more) and answers by voice or a tap. Warranty claims and discounts go to the service manager, who can ask the whole floor questions in plain Hinglish. Every step is on the record.
 
-Live demo: https://autoforce-garage.upsurge.workers.dev
+Live demo: https://autoforce-garage-427060211253.asia-south1.run.app
 
 ## The problem
 
