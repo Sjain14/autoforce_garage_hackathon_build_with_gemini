@@ -9,7 +9,7 @@ import { newState } from './src/core.js';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const PORT = Number(process.env.PORT || 8080);
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4' };
 
 function memoryStore() {
   let state = newState();
@@ -56,7 +56,7 @@ async function firestoreStore() {
 
 const store = process.env.FIRESTORE === '1' ? await firestoreStore() : memoryStore();
 
-async function serveStatic(pathname) {
+async function serveStatic(pathname, req) {
   let p = pathname === '/' ? '/index.html' : pathname;
   if (p.startsWith('/c/')) p = '/customer.html';
   if (!extname(p)) p += '.html';
@@ -64,7 +64,26 @@ async function serveStatic(pathname) {
   if (!file.startsWith(ROOT)) return new Response('Not found', { status: 404 });
   try {
     const data = await readFile(file);
-    return new Response(data, { headers: { 'content-type': TYPES[extname(file)] || 'application/octet-stream' } });
+    const ct = TYPES[extname(file)] || 'application/octet-stream';
+    const range = req && req.headers.get('range');
+    if (range) {
+      const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (m) {
+        const start = m[1] ? Number(m[1]) : 0;
+        const end = m[2] ? Math.min(Number(m[2]), data.length - 1) : data.length - 1;
+        if (start >= data.length || start > end) return new Response('Range Not Satisfiable', { status: 416 });
+        return new Response(data.subarray(start, end + 1), {
+          status: 206,
+          headers: {
+            'content-type': ct,
+            'content-range': `bytes ${start}-${end}/${data.length}`,
+            'accept-ranges': 'bytes',
+            'content-length': String(end - start + 1),
+          },
+        });
+      }
+    }
+    return new Response(data, { headers: { 'content-type': ct, 'accept-ranges': 'bytes' } });
   } catch {
     return new Response('Not found', { status: 404 });
   }
@@ -78,7 +97,7 @@ http.createServer(async (req, res) => {
     const init = { method: req.method, headers: req.headers };
     if (!['GET', 'HEAD'].includes(req.method)) init.body = Buffer.concat(chunks);
     const request = new Request(url, init);
-    const out = (await handle(request, process.env, store)) || (await serveStatic(new URL(url).pathname));
+    const out = (await handle(request, process.env, store)) || (await serveStatic(new URL(url).pathname, request));
     res.writeHead(out.status, Object.fromEntries(out.headers));
     res.end(Buffer.from(await out.arrayBuffer()));
   } catch (e) {
